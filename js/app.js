@@ -2,7 +2,7 @@ document.documentElement.style.setProperty("--photos","url("+defaultPhoto+")");
 // Numbers match the filenames in image-event and the chronological Journey list.
 const stages=[4,5,7,11,12,13,14,15,19,20,22,23,24,28,29,32,33,40,41,42,43,45,47,50,51,52,53,55,56,57].map(id=>{
  const event=events[id-1];
- return {id,name:event.name,detail:eventDetail(event),src:"image-event/"+id+".png"};
+ return {id,name:event.name,detail:eventDetail(event),src:eventPhotoSrc(id)};
 });
 const looks=[
  "First Look",
@@ -28,22 +28,49 @@ const looks=[
 ].map((name,i)=>({id:i+1,name,src:"image-look/"+(i+1)+".png"}));
 
 const steps=[
- {name:"YOUR NAME",title:"What should we call you?",desc:"Tên hoặc nickname sẽ xuất hiện trên bộ ảnh recap. Thông tin này chỉ nằm trên thiết bị của bạn.",type:"name"},
- {name:"YOUR JOURNEY",title:"Where did your year take you?",desc:"Chọn tất cả sự kiện bạn đã tham gia trong năm 2026.",type:"events"},
- {name:"STAGE OF THE YEAR",title:"The stage that stole your heart.",desc:"Chọn một sân khấu yêu thích nhất năm.",type:"stage"},
- {name:"LOOK OF THE YEAR",title:"Which BEX look is your favorite?",desc:"Chọn một tạo hình bạn yêu thích nhất.",type:"look"},
- {name:"LETTER FOR BEX",title:"A little note for BEX.",desc:"Nếu muốn, hãy để lại một lời nhắn dành cho Cường.",type:"letter"}
+ {name:"YOUR NAME",title:"Tên của bạn là gì?",desc:"Tên hoặc nickname sẽ xuất hiện trên bộ ảnh recap. Tên này sẽ được lưu cùng lời nhắn.",type:"name"},
+ {name:"YOUR JOURNEY",title:"Bạn đã đồng hành với Cường qua các sự kiện nào?",desc:"Chọn tất cả sự kiện bạn đã tham gia trong năm 2026.",type:"events"},
+ {name:"STAGE OF THE YEAR",title:"\"SÂN KHẤU CỦA NĂM\" VỚI BẠN LÀ?",desc:"Chọn một sân khấu yêu thích nhất năm.",type:"stage"},
+ {name:"LOOK OF THE YEAR",title:"CHIẾC LOOK MÀ BẠN YÊU THÍCH NHẤT?",desc:"Chọn một tạo hình bạn yêu thích nhất.",type:"look"},
+ {name:"LETTER FOR BEX",title:"LÁ THƯ GỬI ĐẾN BEX 2027",desc:"Hãy để lại một lời nhắn dành cho Cường.",type:"letter"}
 ];
 let index=0;
 const data={name:"",events:[],stage:null,look:null,letter:""};
 const $=id=>document.getElementById(id);
 function show(which){["landing","wizard","result"].forEach(x=>$(x).classList.toggle("hidden",x!==which));window.scrollTo({top:0,behavior:"smooth"})}
 function start(){index=0;show("wizard");renderStep()}
+async function revealChoices(content,grid){
+ const status=document.createElement("div");
+ status.className="choice-loading";
+ status.setAttribute("role","status");
+ const images=Array.from(grid.querySelectorAll("img"));
+ let count=0;
+ status.textContent="Đang tải ảnh… 0 / "+images.length;
+ content.replaceChildren(status);
+ $("nextBtn").disabled=true;
+ try{
+  await Promise.all(images.map(async img=>{
+   await img.decode();
+   status.textContent="Đang tải ảnh… "+(++count)+" / "+images.length;
+  }));
+  if(status.parentNode!==content)return;
+  content.replaceChildren(grid);
+  $("nextBtn").disabled=false;
+ }catch{
+  if(status.parentNode!==content)return;
+  const retry=document.createElement("button");
+  retry.className="btn secondary";
+  retry.textContent="Tải lại ảnh";
+  retry.onclick=()=>renderStep(false);
+  content.replaceChildren("Chưa tải đủ ảnh. ",retry);
+ }
+}
 function renderStep(animate=true){
- const s=steps[index];$("stepLabel").textContent=String(index+1).padStart(2,"0")+" / "+String(steps.length).padStart(2,"0");$("stepName").textContent=s.name;$("progressBar").style.width=((index+1)/steps.length*100)+"%";$("kicker").textContent="CHAPTER "+String(index+1).padStart(2,"0");$("question").textContent=s.title;$("description").textContent=s.desc;$("backBtn").disabled=index===0;$("nextBtn").textContent=index===steps.length-1?"CREATE MY RECAP →":"CONTINUE →";
+ $("nextBtn").disabled=false;
+ const s=steps[index];$("stepLabel").textContent=String(index+1).padStart(2,"0")+" / "+String(steps.length).padStart(2,"0");$("stepName").textContent=s.name;$("progressBar").style.width=((index+1)/steps.length*100)+"%";$("question").textContent=s.title;$("description").textContent=s.desc;$("backBtn").disabled=index===0;$("nextBtn").textContent=index===steps.length-1?"CREATE MY RECAP →":"CONTINUE →";
  const panel=document.querySelector(".panel");panel.classList.remove("changing");void panel.offsetWidth;if(animate)panel.classList.add("changing");else panel.classList.remove("changing");const c=$("content");c.innerHTML="";
  if(s.type==="name"){const input=document.createElement("input");input.className="field";input.placeholder="Tên / nickname của bạn";input.maxLength=28;input.value=data.name;input.oninput=e=>data.name=e.target.value;c.append(input);input.focus()}
- if(s.type==="events")renderEventChoices(c);
+ if(s.type==="events")revealChoices(c,renderEventChoices());
  if(s.type==="stage"||s.type==="look"){
   const grid=makeGrid();
   grid.classList.add("stage-grid");
@@ -59,26 +86,40 @@ function renderStep(animate=true){
    btn.querySelector(".check")?.remove();
    btn.setAttribute("aria-pressed",data[s.type]===option.id);
    const img=new Image();
-   img.alt="";img.loading="lazy";img.decoding="async";img.src=option.src;
+   img.alt="";img.decoding="async";img.src=option.src;
    btn.querySelector(".thumb").replaceWith(img);
    grid.append(btn);
   }
-  c.append(grid);
+  revealChoices(c,grid);
  }
  if(s.type==="letter"){
   const t=document.createElement("textarea"),n=document.createElement("div");
-  t.className="field";t.placeholder="Dear BEX,...";t.maxLength=500;t.value=data.letter;
+  t.className="field";t.placeholder="Dear BEX,...";t.required=true;t.maxLength=500;t.value=data.letter;
   n.className="note";
   function updateLetter(){
    data.letter=t.value;
-   n.textContent=t.value.length+" / "+t.maxLength+" ký tự · Không bắt buộc";
+   n.textContent=t.value.length+" / "+t.maxLength+" ký tự · Bắt buộc";
   }
   t.oninput=updateLetter;updateLetter();c.append(t,n);
+ }
+ if(animate){
+  if(index>0){
+   const heading=$("question");
+   heading.tabIndex=-1;
+   heading.focus({preventScroll:true});
+  }
+  window.scrollTo({top:0,behavior:"instant"});
  }
 }
 function makeGrid(){const g=document.createElement("div");g.className="grid";return g}
 function choiceCard(title,sub,emoji,selected,fn){const b=document.createElement("button");b.className="choice"+(selected?" selected":"");b.innerHTML='<span class="thumb"></span><span class="label"></span><span class="sub"></span>'+(selected?'<span class="check">✓</span>':'');b.querySelector(".label").textContent=title;b.querySelector(".sub").textContent=sub;b.onclick=fn;return b}
-function valid(){if(index===0&&!data.name.trim()){alert("Bạn nhập tên hoặc nickname trước nhé!");return false}if(index===2&&!data.stage){alert("Hãy chọn sân khấu yêu thích.");return false}if(index===3&&!data.look){alert("Hãy chọn tạo hình yêu thích.");return false}return true}
+function valid(){
+ if(steps[index].type==="letter"&&!data.letter.trim()){
+  alert("Bạn hãy nhập lời nhắn dành cho Cường trước khi tạo recap nhé!");
+  document.querySelector("#wizard textarea")?.focus();
+  return false;
+ }
+ if($("nextBtn").disabled)return false;if(index===0&&!data.name.trim()){alert("Bạn nhập tên hoặc nickname trước nhé!");return false}if(index===2&&!data.stage){alert("Hãy chọn sân khấu yêu thích.");return false}if(index===3&&!data.look){alert("Hãy chọn tạo hình yêu thích.");return false}return true}
 
 let touchStartX=0;
 document.addEventListener("touchstart",e=>{touchStartX=e.changedTouches[0].screenX},{passive:true});
@@ -119,6 +160,7 @@ async function generateRecap(){
   await visible;
   show("result");
   setupViewer();
+  saveRecap(data);
  }catch(error){
   console.error(error);
   alert("Không tạo được ảnh recap. Vui lòng tải lại trang và thử lại.");
@@ -142,7 +184,7 @@ async function favoritePhoto(option,category){
  if(location.protocol==="file:"){
   src=await new Promise((resolve,reject)=>{
    const script=document.createElement("script");
-   script.src="assets/offline/"+category.toLowerCase()+"-offline/"+option.id+".js";
+   script.src="assets/offline/"+category.toLowerCase()+"-offline/"+option.id+".js?v=2";
    script.onload=()=>{resolve(script.photo);script.remove()};
    script.onerror=()=>{reject(new Error("Missing favorite photo"));script.remove()};
    document.head.append(script);
@@ -185,12 +227,12 @@ function renderFavorite(index,name,art,category,option){
    ctx.font=recapFont(size,600);
    lines.forEach((line,i)=>ctx.fillText(line,540,1585+(i-(lines.length-1)/2)*size*1.2,940));
    ctx.font=recapFont(42);
-   ctx.fillText(option.detail||"My favorite look · 2026",540,1730);
+   if(option.detail)ctx.fillText(option.detail,540,1730);
   }else{
    ctx.font=recapFont(118,700);
    ctx.fillText(name,540,1600,940);
    ctx.font=recapFont(52);
-   ctx.fillText("My favorite look · 2026",540,1700);
+
   }
   card.replaceChildren(canvas);
   return canvas;
@@ -266,7 +308,7 @@ function goToSlide(i){
   card.firstElementChild.setAttribute("aria-hidden",k!==currentSlide);
   dots.children[k].setAttribute("aria-current",k===currentSlide);
  });
- $("positionLabel").textContent="YOUR RECAP · "+(currentSlide+1)+" / "+count;
+
  $("prevSlide").disabled=!wideViewer.matches && currentSlide===0;
  $("nextSlide").disabled=!wideViewer.matches && currentSlide===count-1;
 }
@@ -325,4 +367,4 @@ $("downloadCurrent").onclick=async()=>{
   btn.textContent="DOWNLOAD PNG";
  }
 };
-$("restartBtn").onclick=()=>{Object.assign(data,{name:"",events:[],stage:null,look:null,letter:""});show("landing")};
+$("restartBtn").onclick=()=>{pendingRecap=null;$("saveStatus").replaceChildren();Object.assign(data,{name:"",events:[],stage:null,look:null,letter:""});show("landing")};

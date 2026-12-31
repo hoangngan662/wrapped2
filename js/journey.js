@@ -1,4 +1,5 @@
-function renderEventChoices(parent){
+function eventPhotoSrc(id){return "image-event/"+id+".png"+(id===4?"?v=2":"")}
+function renderEventChoices(){
  const grid=document.createElement("div");
  grid.className="event-grid";
  let lastMonth;
@@ -15,10 +16,10 @@ function renderEventChoices(parent){
   btn.innerHTML='<span><small>'+escapeHtml(eventDetail({date,location}))+'</small>'+escapeHtml(name)+'</span>';
   const thumb=new Image(44,44);
   thumb.alt="";
-  thumb.loading="lazy";
+
   thumb.decoding="async";
-  thumb.onerror=()=>{thumb.onerror=null;thumb.src=defaultPhoto};
-  thumb.src="image-event/"+(i+1)+".png";
+
+  thumb.src=eventPhotoSrc(i+1);
   btn.prepend(thumb);
   btn.setAttribute("aria-pressed",data.events.includes(key));
   btn.onclick=()=>{
@@ -29,7 +30,12 @@ function renderEventChoices(parent){
   };
   grid.append(btn);
  });
- parent.append(grid);
+ // Use equal-height tracks for events, keeping month headings compact.
+ const counts=Array.from(grid.querySelectorAll("h3"),(_,m)=>events.filter(e=>Number(e.date.slice(3))===m+1).length);
+ for(const cols of [1,2]){
+  grid.style.setProperty("--rows-"+cols,counts.map(n=>"auto repeat("+Math.ceil(n/cols)+",1fr)").join(" "));
+ }
+ return grid;
 }
 
 // Row positions in the two 1080 x 1920 Journey templates, in calendar order.
@@ -56,13 +62,8 @@ function renderJourney(selected){
    eventRows.forEach(({x,y,page:half},i)=>{
     if(half!==page||!selected.has("e"+i))return;
     ctx.save();
-    // Keep the paw clear of long titles printed on the template.
-    const pixels=ctx.getImageData(x+393,y+21,44,40).data;
-    let end=0;
-    for(let p=0;p<pixels.length;p+=4){
-     if(pixels[p+1]>210)end=Math.max(end,393+(p/4)%44);
-    }
-    const size=Math.min(34,433-end-3);
+    // 25 px fits the narrowest rows (events 19 and 26) on both templates.
+    const size=25;
     ctx.translate(x+433-size/2,y+41);
     ctx.scale(size/34,size/34);
     ctx.fillStyle="white";
